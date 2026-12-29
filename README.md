@@ -1,3 +1,5 @@
+<p align="right"><strong>Русский</strong> &nbsp;·&nbsp; <a href="README.en.md">English</a></p>
+
 <h1 align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/cover-dark.png">
