@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>Post Studio · Настройка</title>
+  <style>
+    *{box-sizing:border-box}
+    :root{font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;color:#1b1a19;background:#f7f7f4}
+    body{margin:0 auto;width:min(100%,860px);padding:26px clamp(18px,4vw,40px) 48px}
+    header,.logo,.actions,section,footer,a.action{display:flex;align-items:center}
+    header,footer{justify-content:space-between;gap:12px}
+    header{padding-bottom:22px;border-bottom:1px solid #dfdfda}
+    .logo{gap:10px;font-size:21px;font-weight:760;white-space:nowrap}
+    h1,h2,p{margin:0}
+    h1,h2{text-wrap:balance;line-height:1.15}
+    h1{margin:38px 0 14px;font-size:clamp(32px,5.2vw,46px);font-weight:760}
+    h2{font-size:21px;margin-bottom:8px}
+    p{color:#52534c;text-wrap:pretty}
+    .lead{max-width:670px;font-size:17px;margin-bottom:26px}
+    a{color:#145f99;text-underline-offset:3px;overflow-wrap:anywhere}
+    a:focus-visible,summary:focus-visible{outline:3px solid #145f99;outline-offset:3px}
+    a.action{border:1px solid #d7d7d1;color:inherit;font-size:14px;font-weight:600;text-decoration:none;min-height:40px;justify-content:center;padding:9px 15px;border-radius:9px;background:white;text-align:center}
+    a.action.hot{background:#ff5736;border-color:transparent;color:#161412}
+    a.action:hover{box-shadow:0 0 0 1px #1b1a19}
+    .actions{gap:12px;flex-wrap:wrap;margin-top:14px}
+    section{align-items:flex-start;gap:20px;border:1px solid #e2e3dc;background:#fff;padding:25px;border-radius:14px;margin-bottom:12px}
+    section>div{min-width:0}
+    .number{background:#f3f2ed;color:#3b3936;font-family:ui-monospace,monospace;font-weight:600;font-size:14px;display:grid;place-items:center;width:36px;height:36px;border-radius:9px;flex:none}
+    code{white-space:normal;overflow-wrap:anywhere;font:500 .89em/1.45 ui-monospace,monospace;background:#f0efea;border-radius:5px;padding:2px 5px;color:#262523}
+    ul{margin:9px 0;padding-left:22px}
+    li+li,p+p{margin-top:8px}
+    .subtle{font-size:14px;color:#68675f}
+    details{border-bottom:1px solid #d9d9d5;padding:16px 2px}
+    summary{cursor:pointer;font-weight:640}
+    details p{margin-top:8px}
+    footer{margin-top:26px;flex-wrap:wrap}
+    @media(max-width:550px){.logo{font-size:16px;gap:6px}header .action{font-size:13px;padding:7px 10px}section{padding:18px 14px;gap:11px}.number{width:28px;height:28px}h2{font-size:19px}ul{padding-left:16px}h1{margin-top:27px}}
+  </style>
+</head>
+<body>
+<header>
+  <div class="logo"><svg width="34" height="34" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" fill="#1b1a19" rx="12"/><path d="m8 23 31-14-12 30-5-12z" fill="#ff6845"/><path d="m22 27 17-18-21 16" fill="#fff3d7"/></svg>Post Studio</div>
+  <a class="action" href="Editor.html">Открыть редактор</a>
+</header>
+<main>
+  <h1>Свой бот для публикаций</h1>
+  <p class="lead">Соберите пост с кнопками, фото и каруселями. Проверьте его в личке и одним нажатием опубликуйте в своём канале. Программа работает на вашем компьютере.</p>
+  <section><span class="number">01</span><div>
+    <h2>Создайте бота в Telegram</h2>
+    <p>Откройте официальный чат <strong>@BotFather</strong>. Отправьте команду <code>/newbot</code>, придумайте имя и свободный адрес с окончанием <code>bot</code>. Сохраните выданный токен у себя.</p>
+    <p>Добавьте бота в администраторы своего канала. Из дополнительных прав ему достаточно «Публикация сообщений». Такое право нужно и вашему аккаунту.</p>
+    <div class="actions"><a class="action hot" href="https://t.me/BotFather?text=%2Fnewbot" rel="noopener noreferrer" target="_blank">Открыть @BotFather ↗</a><a href="https://core.telegram.org/bots/features#botfather" rel="noopener noreferrer" target="_blank" class="subtle">Справка Telegram</a></div>
+  </div></section>
+  <section><span class="number">02</span><div>
+    <h2>Запустите программу</h2>
+    <p>Распакуйте архив целиком. Нужен <a href="https://www.python.org/downloads/" rel="noopener noreferrer" target="_blank">Python 3.9 или новее</a>. Дополнительных библиотек нет.</p>
+    <ul>
+      <li><b>Windows</b> — откройте <code>Start.cmd</code>.</li>
+      <li><b>macOS</b> — откройте <code>Start.command</code>.</li>
+      <li><b>Linux</b> — в папке комплекта выполните <code>sh Start.command</code>.</li>
+    </ul>
+    <p>Вставьте токен в открывшееся окно и нажмите Enter. При вводе символы скрыты. Это окно должно оставаться открытым, пока бот нужен. Токен потребуется при каждом запуске.</p>
+    <p class="subtle">Не отправляйте токен боту, другим людям или в редактор. Используйте отдельного бота, которым не управляет другой сервис.</p>
+  </div></section>
+  <section><span class="number">03</span><div>
+    <h2>Подключите канал</h2>
+    <p>Откроется личка бота. Если этого не произошло, перейдите по одноразовой ссылке из окна запуска. Не пересылайте её. Нажмите «Запустить», затем «Выбрать канал». Для публичного канала можно прислать его @адрес.</p>
+    <p>Бот проверит права. Запомнятся только номера бота, вашего аккаунта и канала. Публиковать через этот экземпляр сможете только вы.</p>
+  </div></section>
+  <section><span class="number">04</span><div>
+    <h2>Проверьте первый пост</h2>
+    <p>В редакторе проверьте @адрес, нажмите «Новый пост», добавьте текст и медиа. Кнопка «В Telegram» подготовит команду или файл <code>telegram-post.zip</code>. Отправьте его своему боту в личку без распаковки.</p>
+    <p>Проверьте канал и превью. Для пробного запуска нажмите «Отмена». Кнопка «Опубликовать» отправит пост подписчикам. Подтверждение действует 10 минут.</p>
+    <div class="actions"><a class="action" href="Editor.html">Перейти в редактор →</a></div>
+  </div></section>
+  <details><summary>Почему бот не отвечает?</summary><p>Проверьте, что окно запуска открыто и @адрес совпадает с тем, который показала программа. Запросы из чужих аккаунтов игнорируются. Если связь с Telegram прервалась во время публикации, сначала проверьте канал. Автоматического повтора публикации нет.</p></details>
+  <details><summary>Как сменить администратора или канал?</summary><p>Закройте программу сочетанием Ctrl+C. В папке комплекта запустите <code>Start.cmd --reset</code> из командной строки Windows или <code>sh Start.command --reset</code> на macOS и Linux. Пройдите подключение заново. Версия для одного канала использует одного ответственного администратора.</p></details>
+  <details><summary>Что передаётся в Telegram?</summary><p>При подготовке в редакторе черновики остаются в браузере. После отправки сообщения или ZIP в личку данные и исходные файлы, включая метаданные, попадут в Telegram. Ограничение ZIP — 19 МиБ. Архивы большого размера и недоступные ссылки нужно заменить. При показе медиа по ссылке браузер обращается к указанному сайту.</p></details>
+  <details><summary>Как остановить бота и отозвать доступ?</summary><p>Нажмите Ctrl+C, удалите бота из администраторов канала. Если токен стал известен посторонним, отзовите его у @BotFather. Локальную привязку можно удалить из папки <code>.post-studio</code> в домашнем каталоге. При удалении файлов программы черновики могут остаться в данных браузера.</p></details>
+</main>
+<footer class="subtle"><span>Post Studio · 1.0</span><a href="https://core.telegram.org/bots/api#sendrichmessage" target="_blank" rel="noopener noreferrer">Формат публикаций Telegram ↗</a></footer>
+</body>
+</html>
