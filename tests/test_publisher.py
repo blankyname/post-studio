@@ -19,6 +19,14 @@ ME = {"id": BOT, "is_bot": True, "username": "UnitTestBot"}
 BINDING = {"admin": USER, "channel": CHANNEL, "bot": BOT}
 GOOD = {"markdown": "# Привет\n\n**Тест**"}
 FIXTURE = BASE / "tests" / "fixture.cjs"
+GIF_HEADER = bytes.fromhex("47494638396101000100800000000000ffffff")
+GIF_FRAME = bytes.fromhex("21f904000a0000002c0000000001000100000202440100")
+GIF = GIF_HEADER + GIF_FRAME + GIF_FRAME[:-3] + bytes.fromhex("4c01003b")
+VIDEO = '<video src="tg://video?id=loop"></video>'
+
+
+def animation(markup=VIDEO, kind="animation"):
+    return {"markdown": markup, "media": [{"id": "loop", "media": {"type": kind, "media": "attach://loop"}}]}
 
 
 def bundle(obj=GOOD, others=None, compression=zipfile.ZIP_STORED):
@@ -222,6 +230,74 @@ class TestPublishing(unittest.TestCase):
         self.assertIn("multipart/form-data", mime)
         self.assertIn(b'name="rich_message"', body)
         self.assertIn(b'name="slide1"; filename="slide1.png"', body)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for the editor integration test")
+    def test_gif_and_paragraphs_from_editor_to_confirmation(self):
+        self.api.data = subprocess.check_output(["node", str(FIXTURE), "--gif"], cwd=BASE)
+        self.upload()
+        self.assertFalse(self.api.live)
+        first = self.api.preview[0]
+        self.assertEqual(first["files"]["loop"], ("loop.gif", "image/gif", GIF))
+        payload = first["rich_message"]
+        self.assertIn("First<br><br>Second<br>Line<br><br>Third\n\n<figure>" + VIDEO, payload["markdown"])
+        self.assertIn("<figcaption>Two frames</figcaption></figure>\n\n<tg-slideshow>", payload["markdown"])
+        self.assertIn(animation()["media"][0], payload["media"])
+        self.assertEqual(len(first["files"]), 5)
+        self.click()
+        sent, = self.api.live
+        self.assertEqual(sent["files"], first["files"])
+        self.assertEqual(sent["rich_message"], payload)
+        body, _ = bot.multipart({"rich_message": payload}, sent["files"])
+        self.assertIn(b'name="loop"; filename="loop.gif"\r\nContent-Type: image/gif\r\n\r\n' + GIF, body)
+
+    def test_gif_only_in_standalone_media(self):
+        for tag in ("tg-slideshow", "tg-collage", "blockquote", "figcaption"):
+            for markup in (VIDEO, VIDEO.replace("tg://video?id=loop", "https://example.org/a.GIF?v=1")):
+                wrapped = "<" + tag + ">" + markup + "</" + tag + ">"
+                obj = animation(wrapped) if markup == VIDEO else {"markdown": wrapped}
+                with self.assertRaises(bot.Problem):
+                    bot.parse_message(obj)
+        image = '<img src="https://example.org/p.png"/>'
+        for pair in (image + VIDEO, VIDEO + image):
+            with self.assertRaises(bot.Problem):
+                bot.parse_message(animation("<figure>" + pair + "</figure>"))
+        bot.parse_message(animation(VIDEO + "\n\n" + VIDEO))
+        bot.parse_message({"markdown": '<video src="https://example.org/a.gif"></video>'})
+
+    def test_gif_rejects_mislabeled_media_and_does_not_preview(self):
+        for obj, name, data in [
+                (animation(), "loop.png", GIF),
+                (animation(), "loop.gif", b"\x89PNG\r\n\x1a\n"),
+                (animation(kind="video"), "loop.gif", GIF),
+                (animation('<img src="tg://photo?id=loop"/>'), "loop.gif", GIF),
+                (animation(VIDEO.replace("tg://video", "tg://photo")), "loop.gif", GIF)]:
+            self.api.data = bundle(obj, {name: data})
+            self.upload()
+            self.assertIsNone(self.p.pending)
+        self.assertFalse(self.api.live or self.api.preview)
+
+    def test_gif_checks_frames_palette_lzw_and_trailer(self):
+        bot.check_gif(GIF)
+        frame = GIF_FRAME[8:]
+        bot.check_gif(b"GIF87a" + GIF_HEADER[6:] + frame + b";")
+        bot.check_gif(GIF_HEADER + GIF_FRAME*4096 + b";")
+        for invalid in [GIF_HEADER + GIF_FRAME*4097 + b";", GIF + b"x", GIF_HEADER + b";",
+                        GIF_HEADER + GIF_FRAME[:-3] + b"\x54\x01\x00;",
+                        GIF_HEADER + GIF_FRAME[:-3] + b"\x04\x00\x00;",
+                        GIF_HEADER + GIF_FRAME[:-3] + b"\x00\x01\x00;",
+                        GIF_HEADER + frame[:1] + b"\x01" + frame[2:] + b";",
+                        GIF_HEADER + b"\x21\xfe\xffabc", GIF_HEADER + GIF_FRAME[:8] + b";"]:
+            with self.assertRaises(bot.Problem):
+                bot.check_gif(invalid)
+        for end in range(len(GIF)):
+            with self.assertRaises(bot.Problem):
+                bot.check_gif(GIF[:end])
+
+    def test_gif_keeps_the_existing_mp4_path(self):
+        data = b"\x00\x00\x00\x18ftypisom"
+        msg = animation(kind="video")
+        self.assertEqual(bot.unpack(bundle(msg, {"loop.mp4": data})),
+                         (msg, {"loop": ("loop.mp4", "video/mp4", data)}))
 
     def test_denies_callback_markup_in_editor_and_raw_messages(self):
         for button in ('<tg-button type="callback_data" data="pub:fake">go</tg-button>',

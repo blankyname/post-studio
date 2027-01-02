@@ -22,9 +22,11 @@ MAX_MESSAGE = 1024 * 1024
 EXPIRES = 600
 IDENTIFIER = re.compile(r"[A-Za-z0-9_-]{1,64}")
 BUNDLE = re.compile(r"telegram-post(?:-[A-Za-z0-9_-]{1,64})?(?: \(\d+\)| \d+)?\.zip", re.I)
-MEDIA_NAME = re.compile(r"([A-Za-z0-9_-]{1,64})\.(png|jpg|webp|mp4)")
+MEDIA_NAME = re.compile(r"([A-Za-z0-9_-]{1,64})\.(png|jpg|webp|mp4|gif)")
 EXTRAS = {"post.txt", "premium.md", "rich.md", "rich-html.txt", "README.txt"}
-MIME = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp", "mp4": "video/mp4"}
+MIME = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp", "mp4": "video/mp4", "gif": "image/gif"}
+GIF_LIMIT = 4096
+SINGLE_GIF = "GIF можно вставить только в отдельный блок «Медиа»."
 
 
 class Problem(Exception):
@@ -77,13 +79,24 @@ def acceptable_url(s):
 class ValidateTags(HTMLParser):
     """Validate editor-specific media and actions. Telegram renders the markdown."""
 
-    def __init__(self):
+    def __init__(self, types):
         super().__init__(convert_charrefs=False)
+        self.types = types
         self.refs = {}
         self.media_count = 0
+        self.parents = []
+        self.figure_count = 0
+        self.figure_gif = False
+
+    def handle_endtag(self, tag):
+        if self.parents and self.parents[-1] == tag:
+            self.parents.pop()
 
     def handle_starttag(self, tag, attrs):
         values = unique(attrs)
+        if tag == "figure" and not self.parents:
+            self.figure_count = 0
+            self.figure_gif = False
         if tag == "tg-button":
             kind = values.get("type")
             require(kind in ("url", "copy_text"), "Поддерживаются кнопки ссылки и копирования.")
@@ -100,22 +113,28 @@ class ValidateTags(HTMLParser):
             if match:
                 kind, ident = match.groups()
                 require(kind == ("photo" if tag == "img" else "video"))
+                animation = self.types.get(ident) == "animation"
+                if animation:
+                    require(kind == "video")
+                    kind = "animation"
                 require(self.refs.setdefault(ident, kind) == kind)
             else:
                 require(acceptable_url(src), "Укажите прямую ссылку либо добавьте файл в редакторе.")
+                animation = urlsplit(src).path.lower().endswith(".gif")
+            if animation:
+                require(tag == "video" and self.parents in ([], ["figure"]), SINGLE_GIF)
+            if self.parents and self.parents[0] == "figure":
+                self.figure_count += 1
+                self.figure_gif |= animation
+                require(not self.figure_gif or self.figure_count == 1, SINGLE_GIF)
+        if tag not in ("img", "br", "hr", "wbr", "source", "track", "col"):
+            self.parents.append(tag)
 
 
 def parse_message(obj):
     require(type(obj) is dict and set(obj) <= {"markdown", "media"})
     md = obj.get("markdown")
     require(isinstance(md, str) and md.strip() and len(md) <= 200000 and "\x00" not in md)
-    try:
-        md.encode("utf-8")
-        parser = ValidateTags()
-        parser.feed(md)
-        parser.close()
-    except (ValueError, AssertionError, TypeError, RecursionError) as exc:
-        raise Problem("Не удалось проверить разметку.") from exc
     media = obj.get("media", [])
     require(type(media) is list and len(media) <= 50)
     ids = {}
@@ -127,10 +146,118 @@ def parse_message(obj):
                                       "allow_paid_broadcast", "disable_notification", "media"})
         file = it["media"]
         require(type(file) is dict and set(file) == {"type", "media"})
-        require(file["type"] in ("photo", "video") and file["media"] == "attach://" + ident)
+        require(file["type"] in ("photo", "video", "animation") and file["media"] == "attach://" + ident)
         ids[ident] = file["type"]
+    try:
+        md.encode("utf-8")
+        parser = ValidateTags(ids)
+        parser.feed(md)
+        parser.close()
+    except (ValueError, AssertionError, TypeError, RecursionError) as exc:
+        raise Problem("Не удалось проверить разметку.") from exc
     require(ids == parser.refs, "Не хватает вложений. Отправьте ZIP из редактора со всеми файлами.")
     return ids
+
+
+def check_gif_frame(data, pos, colors, pixels):
+    """Track LZW string lengths, never allocate a decoded image or canvas."""
+    minimum = data[pos]
+    require(2 <= minimum <= 8)
+    clear = 1 << minimum
+    end = clear + 1
+    lengths = [1] * clear + [0] * (4096 - clear)
+    width, next_code = minimum + 1, end + 1
+    previous = bits = available = 0
+    first = True
+    pos += 1
+    while data[pos]:
+        stop = pos + 1 + data[pos]
+        require(stop < len(data))
+        pos += 1
+        while pos < stop:
+            bits |= data[pos] << available
+            available += 8
+            pos += 1
+            while available >= width:
+                code = bits & ((1 << width) - 1)
+                bits >>= width
+                available -= width
+                if first:
+                    require(code == clear)
+                    first = False
+                if code == clear:
+                    width, next_code, previous = minimum + 1, end + 1, 0
+                    continue
+                if code == end:
+                    require(pixels == 0 and pos == stop and data[pos] == 0)
+                    return pos + 1
+                if code < clear:
+                    require(code < colors)
+                else:
+                    require(previous and code <= next_code)
+                length = previous + 1 if code == next_code else lengths[code]
+                pixels -= length
+                require(pixels >= 0)
+                if previous and next_code < 4096:
+                    lengths[next_code] = previous + 1
+                    next_code += 1
+                    if next_code == 1 << width and width < 12:
+                        width += 1
+                previous = length
+    raise Problem("Не удалось прочитать кадр GIF.")
+
+
+def check_gif(data):
+    """Validate a complete GIF87a/89a, including local palettes and frame bounds."""
+    def word(offset):
+        return data[offset] | (data[offset+1] << 8)
+
+    def palette(flags):
+        return 2 << (flags & 7) if flags & 128 else 0
+
+    try:
+        require(data[:6] in (b"GIF87a", b"GIF89a"))
+        width, height = word(6), word(8)
+        require(width and height and width + height <= 10000 and max(width, height) <= min(width, height)*20)
+        colors = palette(data[10])
+        require(not colors or data[11] < colors)
+        pos = 13 + 3*colors
+        frames = 0
+        control = None
+        while True:
+            marker = data[pos]
+            pos += 1
+            if marker == 0x3B:
+                require(frames and pos == len(data) and control is None)
+                return
+            if marker == 0x21:
+                label = data[pos]
+                pos += 1
+                if label == 0xF9:
+                    require(control is None and data[pos] == 4 and data[pos+1] < 16 and data[pos+5] == 0)
+                    control = data[pos+4] if data[pos+1] & 1 else -1
+                    pos += 6
+                    continue
+                require(label in (0xFE, 0xFF))
+                if label == 0xFF:
+                    require(data[pos] == 11)
+                while data[pos]:
+                    pos += data[pos] + 1
+                pos += 1
+                continue
+            require(marker == 0x2C)
+            frames += 1
+            require(frames <= GIF_LIMIT)
+            w, h = word(pos+4), word(pos+6)
+            require(w and h and word(pos)+w <= width and word(pos+2)+h <= height)
+            flags = data[pos+8]
+            local = palette(flags)
+            active = local or colors
+            require(not flags & 0x18 and active and (control is None or control < active))
+            control = None
+            pos = check_gif_frame(data, pos+9+3*local, active, w*h)
+    except (IndexError, Problem):
+        raise Problem("Некорректный GIF. Проверьте файл и лимит в 4096 кадров.") from None
 
 
 def signature(data, ext):
@@ -171,9 +298,12 @@ def unpack(data):
             files = {}
             for ident, name in sources.items():
                 ext = name.rsplit(".", 1)[-1]
-                require(ids[ident] == ("video" if ext == "mp4" else "photo"))
+                require(ids[ident] == {"mp4": "video", "gif": "animation"}.get(ext, "photo"))
                 payload = archive.read(name)
-                require(signature(payload, ext), "Тип файла не совпадает с содержимым.")
+                if ext == "gif":
+                    check_gif(payload)
+                else:
+                    require(signature(payload, ext), "Тип файла не совпадает с содержимым.")
                 files[ident] = (name, MIME[ext], payload)
             return obj, files
     except (zipfile.BadZipFile, zipfile.LargeZipFile, KeyError, RuntimeError, ValueError,

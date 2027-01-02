@@ -22,10 +22,18 @@ Write a post in your browser and preview it as you go. Copy the formatted text i
 The editor and bot currently use Russian. This guide includes the Russian labels so you can find each control.
 
 1. [Download the ZIP for Windows, macOS, or Linux](https://github.com/blankyname/post-studio/releases/latest/download/post-studio.zip), extract it, and open **`Editor.html`** in your browser. You can start editing without Python or a bot.
-2. Choose **New post** (Новый пост) or **Drafts → Example** (Черновики → Пример). Select text to format it. Use the controls below the text to add photos, videos, a carousel, or buttons.
+2. Choose **New post** (Новый пост) or **Drafts → Example** (Черновики → Пример). Select text to format it. Use the controls below the text to add photos, GIFs, videos, a carousel, or buttons.
 3. In the preview, choose **With bot** (С ботом) to browse the slides and try the buttons. Switch to **Paste** (Вставка) to see which formatting survives a copy and paste.
 
 For a text post, click **Copy text** (Скопировать текст) and paste it into Telegram. In this mode, buttons become links or plain text. Attach any photos or videos separately.
+
+### GIFs and paragraphs
+
+Choose **Media → From device** (Медиа → С устройства), select a GIF and add an optional caption. Click **Insert block** (Вставить блок) to see the animation in the preview. Give each GIF its own block. Carousels and collages support photos and videos. Each GIF can have up to 4,096 frames. The entire post ZIP must fit within 19 MiB.
+
+In body text, **Enter** starts a new paragraph with a blank line. **Shift+Enter** starts a new line in the same paragraph. When pasting text, leave a blank line between paragraphs. In lists, tables, quotes and code, Enter still inserts a single line break.
+
+Upgrading from 1.0? Export your drafts as JSON, update the editor and bot together, then restart the bot. For existing drafts, use **To Telegram** (В Telegram) to generate a fresh post ZIP.
 
 ## Light and dark previews
 

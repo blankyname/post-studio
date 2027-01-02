@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { engineSource, engine } = require('./load-editor.cjs');
+const { engineSource, engine, files } = require('./load-editor.cjs');
 const { runInNewContext } = require('node:vm');
 const { compile, edit, inlineHTML, textHTML, validURL } = engine;
 
@@ -85,6 +85,72 @@ test('blocks, line breaks, quotes, ordered and unordered lists, divider and fenc
   assert.equal(post('```\n**это код**\n```').markdown, '```\n**это код**\n```');
   assert.equal(post('```\n</pre><script>').issues[0].id, 'body');
   assert.doesNotMatch(post('```\n</pre><script>').html, /<script>/);
+});
+
+test('prose gaps survive Telegram rendering, clipboard, and native Markdown export', () => {
+  const result = compile([txt('**Раз**\r\n\r\nДва\nстрока'), txt('Три\u2029Четыре\u2028строка')]);
+  assert.deepEqual(result.issues, []);
+  assert.equal(result.markdown, '**Раз**<br><br>Два<br>строка<br><br>Три<br><br>Четыре<br>строка');
+  assert.equal(result.plain, 'Раз\n\nДва\nстрока\n\nТри\n\nЧетыре\nстрока');
+  assert.equal(result.clientMarkdown, result.plain.replace('Раз', '**Раз**'));
+  assert.equal(result.chars, Array.from(result.plain).length);
+  assert.equal(result.blockCount, 4);
+  assert.equal(textHTML('Раз\n\nДва\nстрока'), '<p>Раз</p>\n<p>Два<br>строка</p>');
+  assert.equal(result.clipboard, '<p><b>Раз</b><br><br>Два<br>строка<br><br>Три<br><br>Четыре<br>строка</p>');
+  assert.equal(result.html, result.clipboard);
+  assert.match(post('я'.repeat(32766) + '\n\nя').issues[0].message, /32 768/);
+});
+
+test('gaps only join neighboring prose and never swallow structured Telegram blocks', () => {
+  const source = '# Заголовок\n\nА\n\nБ\n\n- Раз\n- Два\n\n> Цитата\n\n```\nкод\n\nтут\n```\n\nВ';
+  const photo = {type:'photo', items:[media('asset:pic')], caption:''};
+  const result = compile([txt(source), photo, txt('Г\n \n\nД'), txt('## Конец')]);
+  assert.deepEqual(result.issues, []);
+  assert.equal(result.markdown, source.replace('А\n\nБ','А<br><br>Б') +
+    '\n\n<img src="tg://photo?id=pic"/>\n\nГ<br><br>Д\n\n## Конец');
+  assert.equal(post('А\n\n<br>\n\nБ').markdown, 'А<br><br>&lt;br&gt;<br><br>Б');
+  assert.ok(!result.html.includes('</p><br>'));
+});
+
+test('only Enter in ordinary prose adds a paragraph', () => {
+  const atEnd = line => engine.wantsParagraph(line, line.length);
+  assert.equal(atEnd('Один'), true);
+  assert.equal(atEnd('||Спойлер||'), true);
+  for (const line of ['- Пункт', '> Цитата', '1. Пункт', '| a | b |', '```js\nline', '# Title', ''])
+    assert.equal(atEnd(line), false);
+  assert.equal(engine.wantsParagraph('A\nB', 1), false);
+});
+
+test('standalone GIFs use a video reference and an animation attachment', () => {
+  const item = media('asset:loop', 'animation');
+  const blocks = [{ type:'photo', items:[item], caption:'Two frames' }];
+  const result = compile(blocks);
+  assert.deepEqual(result.issues, []);
+  assert.equal(result.markdown, '<figure><video src="tg://video?id=loop"></video><figcaption>Two frames</figcaption></figure>');
+  const link = media('https://example.org/a.GIF?version=1', 'animation');
+  assert.equal(compile([{type:'photo', items:[link]}]).markdown, '<video src="https://example.org/a.GIF?version=1"></video>');
+  for (const type of ['slideshow', 'collage']) {
+    for (const first of [item, link, media(link.url)]) {
+      const bad = compile([{type, items:[first, media('asset:pic')]}]);
+      assert.match(bad.issues[0].message, /GIF/);
+    }
+  }
+});
+
+test('GIF export removes only spurious LZW padding and preserves the original draft', () => {
+  // Three pixels. The end code finishes exactly at the end of the second byte.
+  const prefix = '47494638396103000100800000000000ffffff2c00000000030001000002';
+  const data = tail => 'data:image/gif;base64,' + Buffer.from(prefix + tail + '003b', 'hex').toString('base64');
+  const blocks = [{ type:'photo', items:[media('asset:anim','animation')], caption:'' }];
+  const correct = data('024450');
+  for (const tail of ['024450', '03445000', '0244500100']) {
+    const original = Object.freeze({data:data(tail)});
+    const [file] = files.packageFiles(blocks, () => original, true);
+    assert.deepEqual(file, {id:'anim', type:'animation', name:'anim.gif', src:correct});
+    assert.equal(original.data, data(tail));
+    const result = files.richPayload(compile(blocks), [file]);
+    assert.deepEqual(result.media, [{id:'anim', media:{type:'animation', media:'attach://anim'}}]);
+  }
 });
 
 test('GFM tables render alignments and keep escaped pipes', () => {
